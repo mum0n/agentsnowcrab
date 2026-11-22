@@ -9,8 +9,12 @@ React/Electron port of TethysBio (snow crab IBM). Runs in any supported browser 
 - **Tab 4: Assessment & Calibration** — annual production summary, stock-recruitment fits, macro-ecological fits, and multi-attribute criteria.
 
 ## Model
-- Snow-crab (*Chionoecetes opilio*) IBM: growth (Hiatt log formulation), maturity ogive, multi-hazard daily mortality, fishery harvest gate (legal males CW ≥ 95 mm), reproduction/fecundity, density feedback.
-- Configs: `default` and `snowcrab` overlays in `src/config/`.
+- Snow-crab (*Chionoecetes opilio*) IBM aligned with `TethysBio`:
+  - Hiatt logarithmic growth increment with terminal-molt penalty, condition modifier, and mass-conserving ecdysis coupling ($\Delta W$ deducted directly from `energy_reserve`).
+  - Boltzmann-Arrhenius physiological rate factor (`arrheniusRate`) and degree-day progression (`arrheniusDegreeDayIncrement`, anchored at $4.5^\circ\text{C}\cdot\text{d/day}$ at $T_{\text{ref}} = 3.0^\circ\text{C}$) governing basal metabolic maintenance (`calculateEnergyChange`) and ecdysis gating (`moltProbability`).
+  - Sex-specific size- and temperature-dependent maturity ogives (`maturityProbability`), competing-risks multi-hazard daily mortality (`mortalityHazards` including soft-shell vulnerability, trait heterogeneity, and $C^0$-bilinear $B \times B$ localized crowding feedback), and 9-point Moore habitat taxis with 8-direction inhospitable escape probes.
+  - Commercial fishery harvest gate (`legal_size_male` $\ge 95\text{ mm}$) parameterized by finite annual harvest rate ($F_{\text{daily}} = -\ln(1 - H_{\text{annual}}) / D_{\text{season}}$) outside active MPA exclusion zones.
+- Configs: `default` and `snowcrab` overlays in `src/config/`, verified for parity via `TethysBio/scripts/check_js_parity.jl`.
 
 ## Run
 

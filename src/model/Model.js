@@ -15,6 +15,7 @@ import {
   maturityProbability,
   mortalityHazards,
   calculateEnergyChange,
+  arrheniusDegreeDayIncrement,
   fecundity,
   biomassKg,
   isEmpiricallyMeasured,
@@ -411,9 +412,9 @@ export class Model {
         ? (this.foodAvailability[Math.min(this.foodAvailability.length - 1, Math.max(0, Math.round(a.y) * gsz + Math.round(a.x)))] ?? 5.0)
         : (Number(this.foodAvailability) || 1.0) * 5.0;
 
-      // Bioenergetics & degree-day accumulation
+      // Bioenergetics & Boltzmann-Arrhenius physiological degree-day accumulation
       const orgParams = this.params.organism || {};
-      a.degree_days = (a.degree_days || 0) + Math.max(0.0, cellT + 1.5) * dt;
+      a.degree_days = (a.degree_days || 0) + arrheniusDegreeDayIncrement(cellT, dt);
       if (toggles.use_energetics !== false && toggles.bioenergetics !== false) {
         const dE = calculateEnergyChange(a, cellT, cellFood, envParams, orgParams);
         a.energy_reserve = (a.energy_reserve ?? 10.0) + dE * dt;

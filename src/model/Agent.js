@@ -331,9 +331,30 @@ const BASELINE_STAGE_MORTALITY = [
   0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.06,
 ];
 
+const BOLTZMANN_EV_PER_K = 8.617333262e-5;
+
+/**
+ * Dimensionless Boltzmann-Arrhenius physiological rate factor relative to T_ref_C:
+ * r(T) = exp(-(Ea / k_B) * (1 / max(270, T + 273.15) - 1 / (T_ref + 273.15)))
+ */
+export function arrheniusRate(T = 3.0, Ea_eV = 0.55, T_ref_C = 3.0) {
+  const T_K = Math.max(270.0, Number(T) + 273.15);
+  const T_ref_K = Number(T_ref_C) + 273.15;
+  return Math.exp(-(Number(Ea_eV) / BOLTZMANN_EV_PER_K) * (1.0 / T_K - 1.0 / T_ref_K));
+}
+
+/**
+ * Arrhenius-scaled physiological degree-day increment aligned with
+ * TethysBio::arrhenius_degree_day_increment: (T_ref_C - tempBase) * r(T) * dt.
+ */
+export function arrheniusDegreeDayIncrement(T = 3.0, dt = 1.0, tempBase = -1.5, Ea_eV = 0.55, T_ref_C = 3.0) {
+  const refDailyDd = Math.max(0.5, Number(T_ref_C) - Number(tempBase));
+  return refDailyDd * arrheniusRate(T, Ea_eV, T_ref_C) * Number(dt);
+}
+
 /**
  * Kleiber + Holling Type II daily net energy change matching TethysBio::calculate_energy_change:
- * maintenance = metabolic_rate_base * mass^beta * exp(c_T * T)
+ * maintenance = metabolic_rate_base * mass^beta * arrheniusRate(T, Ea_eV, T_ref_C)
  * intake = intake_rate_base * (F / (F + K_F)) * mass^beta * exp(-((T - T_opt)^2)/(2*sigma_T^2))
  * net = intake * assim_eff * (1 - specific_dynamic_action) - maintenance
  */
@@ -343,8 +364,9 @@ export function calculateEnergyChange(agent, T = 4.0, foodAvail = 5.0, env = {},
   const massScaling = Math.pow(massG, massExp);
 
   const metaBase = org.metabolic_rate_base ?? 0.01;
-  const metaTempCoeff = org.metabolic_temperature_coefficient ?? 0.08;
-  const maintenance = metaBase * massScaling * Math.exp(metaTempCoeff * T);
+  const eaEv = org.hatch_arrhenius_ea_ev ?? 0.55;
+  const tRef = org.hatch_temp_ref ?? 3.0;
+  const maintenance = metaBase * massScaling * arrheniusRate(T, eaEv, tRef);
 
   const tOpt = org.metabolic_optimal_temperature ?? 3.0;
   const tSig = Math.max(0.1, org.metabolic_optimal_sigma ?? 2.5);
