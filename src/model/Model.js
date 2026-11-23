@@ -673,6 +673,7 @@ export class Model {
         if (this.day % 365 === 60) {
           a.eggs = fecundity(a, rep);
           this.pelagicCohorts.egg += a.eggs;
+          this.eggsSpawnedTotal = (this.eggsSpawnedTotal || 0) + a.eggs;
         }
       }
 
@@ -717,6 +718,7 @@ export class Model {
       ? alive.reduce((s, a) => s + a.cw, 0) / alive.length
       : 0.0;
     const legalBiomassKg = legalMales.reduce((sum, a) => sum + biomassKg(a), 0.0);
+    const femaleSsbKg = matureFemales.reduce((sum, a) => sum + biomassKg(a), 0.0);
     const totalBiomassKg = alive.reduce((sum, a) => sum + biomassKg(a), 0.0);
 
     const recordPoint = {
@@ -730,6 +732,7 @@ export class Model {
       mean_cw: meanCW,
       mature_females: matureFemales.length,
       mature_males: matureMales.length,
+      female_ssb_kg: femaleSsbKg,
       legal_biomass_kg: legalBiomassKg,
       total_biomass_kg: totalBiomassKg,
       stage_counts: [...this.stageCounts],
@@ -742,7 +745,10 @@ export class Model {
       const year = Math.round(this.day / 365);
       const prevBirths = this.annual.length ? (this.annual[this.annual.length - 1].cumulative_births || 0) : 0;
       const recruits = Math.max(0, this.births - prevBirths);
-      const spawners = matureFemales.length;
+      const prevEggs = this.annual.length ? (this.annual[this.annual.length - 1].cumulative_eggs || 0) : 0;
+      const totalEggs = this.eggsSpawnedTotal || 0;
+      const annualEggsSpawned = Math.max(0, totalEggs - prevEggs);
+      const spawners = femaleSsbKg;
       const prevCatchKg = this.annual.length ? (this.annual[this.annual.length - 1].cumulative_catch_kg || 0) : 0;
       const totalCatchKg = this.catchBiomassKg || 0;
       const annualCatchKg = Math.max(0, totalCatchKg - prevCatchKg);
@@ -753,6 +759,10 @@ export class Model {
         day: this.day,
         biomass_kg: totalBiomassKg,
         legal_biomass_kg: legalBiomassKg,
+        female_ssb_kg: femaleSsbKg,
+        mature_females: matureFemales.length,
+        eggs_spawned: annualEggsSpawned,
+        cumulative_eggs: totalEggs,
         annual_catch_kg: annualCatchKg,
         cumulative_catch: this.catchTotal,
         cumulative_catch_kg: totalCatchKg,
