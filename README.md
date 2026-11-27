@@ -1,3 +1,8 @@
+# To see the web-interface:
+
+https://mum0n.github.io/TethysDrift/
+
+
 # AgentSnowCrab
 
 React/Electron port of TethysBio (snow crab IBM). Runs in any supported browser via Vite, or as a desktop Electron app. All data is stored internally (Zustand state + local JSON export/import); no external services.
