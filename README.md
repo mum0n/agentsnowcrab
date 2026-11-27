@@ -1,7 +1,8 @@
 # To see the web-interface:
 
-https://mum0n.github.io/TethysDrift/
+https://mum0n.github.io/agentsnowcrab/
 
+(note this is a simplified version of TethysBio)
 
 # AgentSnowCrab
 
