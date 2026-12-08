@@ -384,10 +384,21 @@ export function calculateEnergyChange(agent, T = 4.0, foodAvail = 5.0, env = {},
 }
 
 /**
- * Competing-risks mortality probability matching TethysBio::mortality_components:
- * P_mort = 1 - exp(-sum(h_i) * dt).
+ * Map elapsed days since last ecdysis to carapace condition category (1-5)
+ * matching TethysBio::shell_condition.
  */
-export function mortalityHazards(agent, N_measured, K, T, mo = {}, toggles = {}, dt = 1.0, day = 0.0, localCrowdingRatio = 0.0) {
+export function shellCondition(agent, day = 0.0, checkpoints = [30.0, 365.0, 730.0, 1277.5]) {
+  const daysSince = Math.max(0.0, Number(day) - (agent.last_molt_day ?? 0.0));
+  for (let i = 0; i < checkpoints.length; i++) {
+    if (daysSince < checkpoints[i]) return i + 1;
+  }
+  return checkpoints.length + 1;
+}
+
+/**
+ * Per-cause competing-risks mortality probabilities matching TethysBio::mortality_components.
+ */
+export function mortalityComponents(agent, N_measured, K, T, mo = {}, toggles = {}, dt = 1.0, day = 0.0, localCrowdingRatio = 0.0) {
   const stageRates = mo.baseline_rate_by_stage || BASELINE_STAGE_MORTALITY;
   const st = Math.min(stageRates.length - 1, Math.max(0, agent.stage || 4));
   const traitSigma = mo.baseline_trait_sigma ?? 0.25;
@@ -448,8 +459,51 @@ export function mortalityHazards(agent, N_measured, K, T, mo = {}, toggles = {},
     starvation = ((mo.rate_starvation ?? 0.2) / 365.0) * (1.0 - Math.exp(-deficit / critPool)) * dt;
   }
 
-  const hTotal = base + pred + softShell + thermal + senescence + cannibal + starvation;
-  return Math.min(1.0, 1.0 - Math.exp(-Math.max(0.0, hTotal)));
+  const hTotal = Math.max(0.0, base + pred + softShell + thermal + senescence + cannibal + starvation);
+  const rawTotal = hTotal > 0.0 ? (1.0 - Math.exp(-hTotal)) : 0.0;
+  const cap = Math.min(1.0, Math.max(0.0, mo.hazard_cap ?? 1.0));
+  const total = Math.min(cap, rawTotal);
+  const scale = hTotal > 0.0 ? (total / hTotal) : 0.0;
+
+  return {
+    baseline: base * scale,
+    predation: pred * scale,
+    soft_shell: softShell * scale,
+    starvation: starvation * scale,
+    thermal: thermal * scale,
+    senescence: senescence * scale,
+    cannibalism: cannibal * scale,
+    raw_total: rawTotal,
+    total,
+  };
+}
+
+/**
+ * Sample a single mortality cause categorically with probability proportional to
+ * each cause's competing-risks share.
+ */
+export function sampleMortalityCause(components, rng = Math.random) {
+  const causes = ['baseline', 'predation', 'soft_shell', 'starvation', 'thermal', 'senescence', 'cannibalism'];
+  let totalW = 0.0;
+  for (let i = 0; i < causes.length; i++) {
+    totalW += components[causes[i]] || 0.0;
+  }
+  if (totalW <= 0.0) return 'none';
+  const u = rng() * totalW;
+  let acc = 0.0;
+  for (let i = 0; i < causes.length; i++) {
+    acc += components[causes[i]] || 0.0;
+    if (u <= acc) return causes[i];
+  }
+  return causes[causes.length - 1];
+}
+
+/**
+ * Competing-risks mortality probability matching TethysBio::mortality_components:
+ * P_mort = 1 - exp(-sum(h_i) * dt).
+ */
+export function mortalityHazards(agent, N_measured, K, T, mo = {}, toggles = {}, dt = 1.0, day = 0.0, localCrowdingRatio = 0.0) {
+  return mortalityComponents(agent, N_measured, K, T, mo, toggles, dt, day, localCrowdingRatio).total;
 }
 
 /**

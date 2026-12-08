@@ -14,6 +14,9 @@ import {
   moltProbability,
   maturityProbability,
   mortalityHazards,
+  mortalityComponents,
+  sampleMortalityCause,
+  shellCondition,
   calculateEnergyChange,
   arrheniusDegreeDayIncrement,
   fecundity,
@@ -106,6 +109,10 @@ export class Model {
     this.catchLegal = 0;
     this.births = 0;
     this.deaths = 0;
+    this.deathCauses = {
+      baseline: 0, predation: 0, soft_shell: 0, starvation: 0,
+      thermal: 0, senescence: 0, cannibalism: 0,
+    };
   }
 
   setAOI(aoi) {
@@ -610,11 +617,12 @@ export class Model {
           const energeticsOn = toggles.use_energetics !== false && toggles.bioenergetics !== false;
           if (energeticsOn && deltaMassG > 0.0 && preReserve < deltaMassG) {
             const availMassG = prevMassG + Math.max(0.0, preReserve);
-            const betaApprox = a.sex === 'female' ? 2.95 : 3.12;
-            const scaledCw = targetCw * Math.pow(availMassG / Math.max(targetMassG, 1.0e-9), 1.0 / betaApprox);
-            const minExp = isMaturing ? (g.growth_min_expansion_mature ?? 0.06) : (g.growth_min_expansion_immature ?? 0.12);
-            targetCw = Math.max(prevCw * (1.0 + minExp), Math.min(targetCw, scaledCw));
-            targetMassG = computeMassG(targetCw, matAfter);
+            const betaExact = a.sex === 'female'
+              ? (matAfter ? 2.92 : 2.98)
+              : (matAfter ? 3.098 : 3.16);
+            const scaledCw = prevCw * Math.pow(availMassG / Math.max(prevMassG, 1.0e-9), 1.0 / betaExact);
+            targetCw = Math.max(prevCw, Math.min(targetCw, scaledCw));
+            targetMassG = Math.min(availMassG, computeMassG(targetCw, matAfter));
             deltaMassG = Math.max(0.0, targetMassG - prevMassG);
           }
 
@@ -623,7 +631,7 @@ export class Model {
           a.last_molt_day = this.day;
           a.degree_days = 0.0;
           if (energeticsOn) {
-            const overheadCap = preReserve * (orgParams.molt_energy_retention ?? 0.1);
+            const overheadCap = Math.max(0.0, preReserve) * (orgParams.molt_energy_retention ?? 0.1);
             a.energy_reserve = Math.max(0.0, Math.min(overheadCap, preReserve - deltaMassG));
           }
           if (isMaturing) {
@@ -634,25 +642,35 @@ export class Model {
       }
       if (a.mature) a.shell_age += dt;
 
-      // Natural mortality (including localized B x B crowding feedback)
+      // Natural mortality (competing-risks with categorical cause attribution)
       const localCrowd = this.getLocalCrowding(a.x, a.y);
-      const haz = mortalityHazards(a, nMeasured, K, cellT, mo, toggles, dt, this.day, localCrowd);
-      if (Math.random() < haz) {
+      const comp = mortalityComponents(a, nMeasured, K, cellT, mo, toggles, dt, this.day, localCrowd);
+      if (Math.random() < comp.total) {
+        const cause = sampleMortalityCause(comp);
+        if (this.deathCauses && cause in this.deathCauses) {
+          this.deathCauses[cause] += 1;
+        }
         this.decrementLocalCrowding(a);
         a.alive = false;
         this.deaths += 1;
         continue;
       }
 
-      // Commercial fishery harvest (size-based legal male, selectivity, dt-scaled, outside MPAs)
+      // Commercial fishery harvest (size-based legal male + optional maturity/shell gates)
       const inReserve = isInExclusionZones(a.x, a.y, this.exclusionBoxes);
+      const minCC = fishery.min_harvest_shell_condition ?? 1;
+      const requireMature = Boolean(fishery.require_mature_harvest);
+      const harvestEligible =
+        a.sex === 'male' &&
+        a.cw >= legalThreshold &&
+        a.cw >= 68.0 &&
+        (!requireMature || a.mature) &&
+        (minCC <= 1 || shellCondition(a, this.day) >= minCC);
       if (
         fDailyHazard > 0 &&
         inSeason &&
         !inReserve &&
-        a.sex === 'male' &&
-        a.cw >= legalThreshold &&
-        a.cw >= 68.0
+        harvestEligible
       ) {
         const sel = 1.0 / (1.0 + Math.exp(-(a.cw - legalThreshold) / 5.0));
         const pHarvest = 1.0 - Math.exp(-fDailyHazard * sel * dt);
@@ -697,8 +715,10 @@ export class Model {
     const alive = this.agents.filter((a) => a.alive);
     const males = alive.filter((a) => a.sex === 'male');
     const females = alive.filter((a) => a.sex === 'female');
+    const legalThreshold = this.params.fishery?.legal_size_male ?? 95.0;
+    const requireMature = Boolean(this.params.fishery?.require_mature_harvest);
     const legalMales = males.filter(
-      (a) => a.mature && a.cw >= (this.params.fishery?.legal_size_male ?? 95.0),
+      (a) => a.cw >= legalThreshold && a.cw >= 68.0 && (!requireMature || a.mature),
     );
     const matureFemales = females.filter((a) => a.mature);
     const matureMales = males.filter((a) => a.mature);

@@ -358,7 +358,11 @@ export function fitSchaefer(time, numbers, catches) {
 
   let bestR = rInit;
   let bestK = kInit;
-  let bestSS = Infinity;
+  let bestLogSS = Infinity;
+
+  const meanAbsN = nVals.reduce((acc, v) => acc + Math.abs(v), 0) / n;
+  const epsFloor = Math.max(1e-6, 1e-6 * meanAbsN);
+  const logObs = nVals.map((v) => Math.log(Math.max(v, epsFloor)));
 
   const rGrid = [0.1, 0.2, 0.35, 0.5, 0.7, 1.0, 1.4];
   const kGrid = [0.6, 0.8, 1.0, 1.3, 1.8, 2.5, 3.5];
@@ -368,12 +372,13 @@ export function fitSchaefer(time, numbers, catches) {
     for (const kMul of kGrid) {
       const kTest = Math.max(10.0, kInit * kMul);
       const pred = simulate(rTest, kTest);
-      let ss = 0;
+      let logSS = 0;
       for (let i = 0; i < n; i++) {
-        ss += (nVals[i] - pred[i]) ** 2;
+        const diff = logObs[i] - Math.log(Math.max(pred[i], epsFloor));
+        logSS += diff * diff;
       }
-      if (ss < bestSS) {
-        bestSS = ss;
+      if (logSS < bestLogSS) {
+        bestLogSS = logSS;
         bestR = rTest;
         bestK = kTest;
       }
@@ -381,6 +386,10 @@ export function fitSchaefer(time, numbers, catches) {
   }
 
   const predicted = simulate(bestR, bestK);
+  let bestSS = 0;
+  for (let i = 0; i < n; i++) {
+    bestSS += (nVals[i] - predicted[i]) ** 2;
+  }
   const nMean = nVals.reduce((a, b) => a + b, 0) / n;
   let ssTot = nVals.reduce((acc, v) => acc + (v - nMean) ** 2, 0);
   if (ssTot <= 1e-12) ssTot = 1.0;

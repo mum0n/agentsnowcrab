@@ -83,6 +83,9 @@ export const DEFAULTS = {
     legal_size_mm: 95.0,
     fishing_season_start: 90,
     fishing_season_end: 150,
+    no_take_proportion: 0.0,
+    min_harvest_shell_condition: 1,
+    require_mature_harvest: false,
   },
   growth: {
     growth_int_male: 0.30153,
